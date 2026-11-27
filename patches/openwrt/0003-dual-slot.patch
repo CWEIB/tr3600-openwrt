@@ -1,0 +1,429 @@
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic b/package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
+index 7bd2c88991..b3ebe5aba3 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
++++ b/package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
+@@ -154,6 +154,25 @@ gatonetworks,gdsp)
+ glinet,gl-mt3000)
+ 	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x80000" "0x20000"
+ 	;;
++cudy,tr3600-v1)
++	envubi=
++	envvol=
++	envpart="$(cat /sys/module/boot_param/parameters/env_part 2>/dev/null)"
++	if [ "$envpart" = "u-boot-env" ]; then
++		. /lib/upgrade/nand.sh
++		envubi="$(nand_find_ubi ubi)"
++		envvol="$(nand_find_volume "$envubi" "$envpart")"
++	fi
++	if [ -n "$envvol" ] && \
++		ubootenv_add_uci_config "/dev/$envvol" \
++			"0" "0x80000" "0x80000" "1"; then
++		:
++	else
++		echo "TR3600 U-Boot environment is unavailable; retrying on next boot."
++		rm -f /etc/config/ubootenv
++		exit 1
++	fi
++	;;
+ jiorouter,ax6000-jidu6101|\
+ jiorouter,ax6000-jidu6j01)
+ 	. /lib/upgrade/nand.sh
+diff --git a/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh b/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh
+index 4b3ac2446d..7da2f8b9e3 100644
+--- a/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh
++++ b/target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh
+@@ -155,10 +155,273 @@ mtk_dual_boot_flash_both_slots() {
+ 	nand_do_flash_file "$1" || nand_do_upgrade_failed
+ }
+ 
++cudy_tr3600_boot_param() {
++	cat "/sys/module/boot_param/parameters/$1" 2>/dev/null
++}
++
++cudy_tr3600_expected_parts() {
++	case "$1" in
++	0)
++		echo "kernel rootfs"
++		;;
++	1)
++		echo "kernel2 rootfs2"
++		;;
++	*)
++		return 1
++		;;
++	esac
++}
++
++cudy_tr3600_validate_upgrade_state() {
++	local dual_boot boot_slot upgrade_slot
++	local boot_kernel boot_rootfs upgrade_kernel upgrade_rootfs
++	local env_part rootfs_data_part expected active_rootfs env_slot slot_invalid
++	local ubidev envvol volume
++	local rootfs_data_max
++
++	dual_boot="$(cudy_tr3600_boot_param dual_boot)"
++	boot_slot="$(cudy_tr3600_boot_param boot_image_slot)"
++	upgrade_slot="$(cudy_tr3600_boot_param upgrade_image_slot)"
++	boot_kernel="$(cudy_tr3600_boot_param boot_kernel_part)"
++	boot_rootfs="$(cudy_tr3600_boot_param boot_rootfs_part)"
++	upgrade_kernel="$(cudy_tr3600_boot_param upgrade_kernel_part)"
++	upgrade_rootfs="$(cudy_tr3600_boot_param upgrade_rootfs_part)"
++	env_part="$(cudy_tr3600_boot_param env_part)"
++	rootfs_data_part="$(cudy_tr3600_boot_param rootfs_data_part)"
++
++	[ "$dual_boot" = "Y" ] || {
++		echo "TR3600 dual-boot parameters are unavailable; refusing upgrade."
++		return 1
++	}
++
++	expected="$(cudy_tr3600_expected_parts "$boot_slot")" || {
++		echo "Invalid TR3600 boot slot: $boot_slot"
++		return 1
++	}
++	[ "$boot_kernel $boot_rootfs" = "$expected" ] || {
++		echo "TR3600 boot slot/volume mismatch; refusing upgrade."
++		return 1
++	}
++	active_rootfs="$(cmdline_get_var ubi.rootfs_volume)"
++	[ "$active_rootfs" = "$boot_rootfs" ] || {
++		echo "TR3600 active root volume disagrees with the boot slot."
++		return 1
++	}
++
++	expected="$(cudy_tr3600_expected_parts "$upgrade_slot")" || {
++		echo "Invalid TR3600 upgrade slot: $upgrade_slot"
++		return 1
++	}
++	[ "$upgrade_kernel $upgrade_rootfs" = "$expected" ] || {
++		echo "TR3600 upgrade slot/volume mismatch; refusing upgrade."
++		return 1
++	}
++	[ "$boot_slot" != "$upgrade_slot" ] || {
++		echo "TR3600 upgrade slot is the running slot; refusing upgrade."
++		return 1
++	}
++	[ "$env_part" = "u-boot-env" ] || {
++		echo "Unexpected TR3600 U-Boot environment volume: $env_part"
++		return 1
++	}
++	[ "$rootfs_data_part" = "rootfs_data" ] || {
++		echo "Unexpected TR3600 data volume: $rootfs_data_part"
++		return 1
++	}
++
++	ubidev="$(nand_find_ubi ubi)"
++	[ -n "$ubidev" ] || {
++		echo "Cannot find the attached TR3600 UBI device."
++		return 1
++	}
++
++	for volume in u-boot-env "$boot_kernel" "$boot_rootfs"; do
++		[ -n "$(nand_find_volume "$ubidev" "$volume")" ] || {
++			echo "Missing TR3600 UBI volume: $volume"
++			return 1
++		}
++	done
++
++	envvol="$(nand_find_volume "$ubidev" u-boot-env)"
++	CUDY_TR3600_FW_ENV_CONFIG=/tmp/tr3600-fw_env.config
++	(umask 077; printf '/dev/%s 0 0x80000 0x80000 1\n' "$envvol" > \
++		"$CUDY_TR3600_FW_ENV_CONFIG") || {
++		echo "Cannot create the isolated TR3600 environment config."
++		return 1
++	}
++
++	env_slot="$(fw_printenv -c "$CUDY_TR3600_FW_ENV_CONFIG" \
++		-n dual_boot.current_slot 2>/dev/null)" || {
++		echo "Cannot read TR3600 U-Boot environment."
++		return 1
++	}
++	[ "$env_slot" = "$boot_slot" ] || {
++		echo "TR3600 running slot disagrees with U-Boot environment."
++		return 1
++	}
++	[ "$(fw_printenv -c "$CUDY_TR3600_FW_ENV_CONFIG" \
++		-n "dual_boot.slot_${boot_slot}_invalid" 2>/dev/null)" = "0" ] || {
++		echo "TR3600 running slot is not marked valid."
++		return 1
++	}
++	slot_invalid="$(fw_printenv -c "$CUDY_TR3600_FW_ENV_CONFIG" \
++		-n "dual_boot.slot_${upgrade_slot}_invalid" 2>/dev/null)" || {
++		echo "Cannot read TR3600 target-slot state."
++		return 1
++	}
++	case "$slot_invalid" in
++	0|1) ;;
++	*)
++		echo "Invalid TR3600 target-slot state: $slot_invalid"
++		return 1
++		;;
++	esac
++
++	rootfs_data_max="$(fw_printenv -c "$CUDY_TR3600_FW_ENV_CONFIG" \
++		-n rootfs_data_max 2>/dev/null)"
++	if [ -n "$rootfs_data_max" ]; then
++		case "$rootfs_data_max" in
++		*[!0-9]*)
++			echo "Invalid TR3600 rootfs_data size metadata."
++			return 1
++			;;
++		esac
++		[ "$rootfs_data_max" -ge 10485760 ] || {
++			echo "TR3600 rootfs_data size metadata is too small."
++			return 1
++		}
++	fi
++
++	CUDY_TR3600_BOOT_SLOT="$boot_slot"
++	CUDY_TR3600_UPGRADE_SLOT="$upgrade_slot"
++	CI_UBIPART="ubi"
++	CI_KERN_UBIPART="ubi"
++	CI_ROOT_UBIPART="ubi"
++	CI_DATA_UBIPART="ubi"
++	CI_KERNPART="$upgrade_kernel"
++	CI_ROOTPART="$upgrade_rootfs"
++	CI_SKIP_KERNEL_MTD=1
++	return 0
++}
++
++cudy_tr3600_upgrade_tar() {
++	local tar_file="$1"
++	local cmd="${2:-cat}"
++	local board_dirs board_dir kernel_length rootfs_length rootfs_type
++	local ubidev kern_ubivol root_ubivol
++
++	nand_verify_tar_file "$tar_file" "$cmd" || return 1
++	board_dirs="$($cmd < "$tar_file" | tar tf - | grep '^sysupgrade-.*/$')"
++	[ "$board_dirs" = "sysupgrade-cudy_tr3600-v1/" ] || {
++		echo "Unexpected or ambiguous TR3600 sysupgrade directory."
++		return 1
++	}
++	board_dir="${board_dirs%/}"
++
++	kernel_length="$( ($cmd < "$tar_file" | \
++		tar xOf - "$board_dir/kernel" | wc -c) 2>/dev/null)"
++	rootfs_length="$( ($cmd < "$tar_file" | \
++		tar xOf - "$board_dir/root" | wc -c) 2>/dev/null)"
++	[ -n "$kernel_length" ] && [ "$kernel_length" -gt 0 ] && \
++		[ -n "$rootfs_length" ] && [ "$rootfs_length" -gt 0 ] || {
++		echo "TR3600 sysupgrade payload is incomplete."
++		return 1
++	}
++	rootfs_type="$(identify_tar "$tar_file" "$cmd" "$board_dir/root")"
++	[ "$rootfs_type" = "squashfs" ] || {
++		echo "Unsupported TR3600 root filesystem type: $rootfs_type"
++		return 1
++	}
++
++	nand_upgrade_prepare_ubi "$rootfs_length" "$rootfs_type" \
++		"$kernel_length" "0" || return 1
++	ubidev="$(nand_find_ubi "$CI_UBIPART")"
++	kern_ubivol="$(nand_find_volume "$ubidev" "$CI_KERNPART")"
++	root_ubivol="$(nand_find_volume "$ubidev" "$CI_ROOTPART")"
++	[ -n "$kern_ubivol" ] && [ -n "$root_ubivol" ] || {
++		echo "Cannot find recreated TR3600 target volumes."
++		return 1
++	}
++
++	$cmd < "$tar_file" | tar xOf - "$board_dir/root" | \
++		ubiupdatevol "/dev/$root_ubivol" -s "$rootfs_length" - || {
++		echo "Failed to write TR3600 rootfs volume."
++		return 1
++	}
++	$cmd < "$tar_file" | tar xOf - "$board_dir/kernel" | \
++		ubiupdatevol "/dev/$kern_ubivol" -s "$kernel_length" - || {
++		echo "Failed to write TR3600 kernel volume."
++		return 1
++	}
++
++	return 0
++}
++
++cudy_tr3600_commit_slot() {
++	local slot="$CUDY_TR3600_UPGRADE_SLOT"
++
++	mkdir -p /var/lock
++	touch /var/lock/fw_printenv.lock
++	if ! fw_setenv -c "$CUDY_TR3600_FW_ENV_CONFIG" -s - <<-EOF
++		dual_boot.slot_${slot}_invalid 0
++		dual_boot.current_slot ${slot}
++	EOF
++	then
++		return 1
++	fi
++
++	[ "$(fw_printenv -c "$CUDY_TR3600_FW_ENV_CONFIG" \
++		-n dual_boot.current_slot 2>/dev/null)" = "$slot" ] && \
++		[ "$(fw_printenv -c "$CUDY_TR3600_FW_ENV_CONFIG" \
++		-n "dual_boot.slot_${slot}_invalid" 2>/dev/null)" = "0" ]
++}
++
++cudy_tr3600_do_upgrade() {
++	local cmd
++
++	cudy_tr3600_validate_upgrade_state || {
++		nand_do_upgrade_failed
++		return 1
++	}
++	cp "$CUDY_TR3600_FW_ENV_CONFIG" /etc/fw_env.config || {
++		echo "Cannot isolate the TR3600 U-Boot environment config."
++		nand_do_upgrade_failed
++		return 1
++	}
++
++	cmd="$(identify_if_gzip "$1")cat"
++	nand_verify_if_gzip_file "$1" "$cmd" && \
++		cudy_tr3600_upgrade_tar "$1" "$cmd" || {
++		nand_do_restore_config >/dev/null 2>&1 || :
++		sync
++		nand_do_upgrade_failed
++		return 1
++	}
++	nand_do_restore_config && sync || {
++		echo "Failed to restore TR3600 configuration; keeping the old slot active."
++		nand_do_upgrade_failed
++		return 1
++	}
++	cudy_tr3600_commit_slot || {
++		echo "Failed to commit the TR3600 target slot."
++		nand_do_upgrade_failed
++		return 1
++	}
++
++	sync
++	echo "sysupgrade successful"
++	umount -a
++	reboot -f
++}
++
+ platform_do_upgrade() {
+ 	local board=$(board_name)
+ 
+ 	case "$board" in
++	cudy,tr3600-v1)
++		cudy_tr3600_do_upgrade "$1"
++		;;
+ 	abt,asr3000|\
+ 	acer,predator-w6x-ubootmod|\
+ 	asus,rt-ax59u-ubi|\
+@@ -415,6 +678,11 @@ platform_check_image() {
+ 	[ "$#" -gt 1 ] && return 1
+ 
+ 	case "$board" in
++	cudy,tr3600-v1)
++		nand_do_platform_check "$board" "$1" || return 1
++		cudy_tr3600_validate_upgrade_state
++		return $?
++		;;
+ 	abt,asr3000|\
+ 	acer,predator-w6x-ubootmod|\
+ 	asus,rt-ax59u-ubi|\
+diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
+index cf037e22bd..255e490239 100644
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -1536,7 +1536,7 @@ define Device/cudy_tr3600-v1
+   DEVICE_DTS_DIR := ../dts
+   SUPPORTED_DEVICES += R126
+   DEVICE_PACKAGES := mt7987-2p5g-phy-firmware kmod-mt7990-firmware \
+-	kmod-hwmon-pwmfan kmod-usb3
++	kmod-hwmon-pwmfan kmod-usb3 uboot-envtools
+   KERNEL_IN_UBI := 1
+   KERNEL_LOADADDR := 0x40000000
+   UBINIZE_OPTS := -E 5
+diff --git a/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch b/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch
+new file mode 100644
+index 0000000000..77e65e7689
+--- /dev/null
++++ b/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch
+@@ -0,0 +1,90 @@
++--- a/drivers/mtd/ubi/block.c
+++++ b/drivers/mtd/ubi/block.c
++@@ -93,6 +93,12 @@ static DEFINE_IDR(ubiblock_minor_idr);
++ static DEFINE_MUTEX(devices_mutex);
++ static int ubiblock_major;
++ 
+++static char rootfs_volume[256] = "rootfs";
+++module_param_string(rootfs_volume, rootfs_volume, sizeof(rootfs_volume), 0444);
+++
+++static bool no_default_rootdev;
+++module_param(no_default_rootdev, bool, 0444);
+++
++ static int __init ubiblock_set_param(const char *val,
++ 				     const struct kernel_param *kp)
++ {
++@@ -433,8 +439,9 @@ int ubiblock_create(struct ubi_volume_in
++ 		 dev->ubi_num, dev->vol_id, vi->name);
++ 	mutex_unlock(&devices_mutex);
++ 
++-	if (!strcmp(vi->name, "rootfs") &&
+++	if (!strcmp(vi->name, rootfs_volume) &&
++ 	    IS_ENABLED(CONFIG_MTD_ROOTFS_ROOT_DEV) &&
+++		!no_default_rootdev &&
++ 	    ROOT_DEV == 0) {
++ 		pr_notice("ubiblock: device ubiblock%d_%d (%s) set to be root filesystem\n",
++ 			  dev->ubi_num, dev->vol_id, vi->name);
++@@ -602,7 +609,7 @@ static void ubiblock_create_auto_rootfs(
++ 	int ret, is_ubifs;
++ 	struct ubi_volume_desc *desc;
++ 
++-	if (strcmp(vi->name, "rootfs") &&
+++	if (strcmp(vi->name, rootfs_volume) &&
++ 	    strcmp(vi->name, "fit"))
++ 		return;
++ 
++--- a/kernel/Makefile
+++++ b/kernel/Makefile
++@@ -11,6 +11,8 @@ obj-y     = fork.o exec_domain.o panic.o
++ 	    kthread.o sys_ni.o nsproxy.o \
++ 	    notifier.o ksysfs.o cred.o reboot.o \
++ 	    async.o range.o smpboot.o ucount.o regset.o ksyms_common.o
+++		
+++obj-y += boot_param.o
++ 
++ obj-$(CONFIG_USERMODE_DRIVER) += usermode_driver.o
++ obj-$(CONFIG_MULTIUSER) += groups.o
++ 
++--- /dev/null
+++++ b/kernel/boot_param.c
++@@ -0,0 +1,40 @@
+++#include <linux/kernel.h>
+++#include <linux/moduleparam.h>
+++
+++#define BOOT_PARAM_STR_MAX_LEN			256
+++
+++bool dual_boot;
+++module_param(dual_boot, bool, 0444);
+++
+++static bool reset_boot_count;
+++module_param(reset_boot_count, bool, 0444);
+++
+++static bool no_split_rootfs_data;
+++module_param(no_split_rootfs_data, bool, 0444);
+++
+++static bool reserve_rootfs_data;
+++module_param(reserve_rootfs_data, bool, 0444);
+++
+++static uint boot_image_slot;
+++module_param(boot_image_slot, uint, 0444);
+++
+++static uint upgrade_image_slot;
+++module_param(upgrade_image_slot, uint, 0444);
+++
+++static char rootfs_data_part[BOOT_PARAM_STR_MAX_LEN];
+++module_param_string(rootfs_data_part, rootfs_data_part, BOOT_PARAM_STR_MAX_LEN, 0644);
+++
+++static char boot_kernel_part[BOOT_PARAM_STR_MAX_LEN];
+++module_param_string(boot_kernel_part, boot_kernel_part, BOOT_PARAM_STR_MAX_LEN, 0444);
+++
+++static char boot_rootfs_part[BOOT_PARAM_STR_MAX_LEN];
+++module_param_string(boot_rootfs_part, boot_rootfs_part, BOOT_PARAM_STR_MAX_LEN, 0444);
+++
+++static char upgrade_kernel_part[BOOT_PARAM_STR_MAX_LEN];
+++module_param_string(upgrade_kernel_part, upgrade_kernel_part, BOOT_PARAM_STR_MAX_LEN, 0444);
+++
+++static char upgrade_rootfs_part[BOOT_PARAM_STR_MAX_LEN];
+++module_param_string(upgrade_rootfs_part, upgrade_rootfs_part, BOOT_PARAM_STR_MAX_LEN, 0444);
+++
+++static char env_part[BOOT_PARAM_STR_MAX_LEN];
+++module_param_string(env_part, env_part, BOOT_PARAM_STR_MAX_LEN, 0444);

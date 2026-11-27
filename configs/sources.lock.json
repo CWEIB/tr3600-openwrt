@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "status": "historical-2026-10-experimental",
+  "openwrt": {
+    "url": "https://github.com/openwrt/openwrt.git",
+    "base_commit": "31ef8052449426249b8ea364444df9adab80bfef",
+    "historical_head": "6248ab7df3fd8a66f440eae656497d71a6f52fe2",
+    "patch_commits": {
+      "0001-device-support.patch": "07fe2e125973938ceecea2e68b08fb0bfc5fe5b4",
+      "0002-retail-hardware.patch": "8393e2f12ae941fdbbd7ec2df511f74f6fd13284",
+      "0003-dual-slot.patch": "7cf1dd5b333549454f14551870988d9e0c1ab5c8",
+      "0004-root-volume-6.18.patch": "08a90123903c3e24336d509271ba8c177f313f31",
+      "0005-mt76-txwi.patch": "6248ab7df3fd8a66f440eae656497d71a6f52fe2"
+    }
+  },
+  "aurora": {
+    "url": "https://github.com/eamonxg/luci-theme-aurora.git",
+    "commit": "84c27b66952e6fc4be60128067a6b88bfd34afb5"
+  },
+  "openclash": {
+    "url": "https://github.com/vernesong/OpenClash.git",
+    "commit": "e553e82e01c697aefbe1555261a503f425e00ccd"
+  },
+  "qmodem": {
+    "url": "https://github.com/FUjr/QModem.git",
+    "commit": "e66cbde83edf9f3b4be500ad243d6c4a232392ab"
+  },
+  "kernel": "6.18.54",
+  "vermagic": "28a01d587e53f4afe32ae902c5e2108c",
+  "feeds": [
+    "src-git packages https://git.openwrt.org/feed/packages.git^a855effe82552e22cefc973cdd5af175c9364414",
+    "src-git luci https://git.openwrt.org/project/luci.git^d12d55376188343d790fa40377c084245a4d2b86",
+    "src-git routing https://git.openwrt.org/feed/routing.git^4b9891b9136259f93294a424507ed24c5e8c1cbd",
+    "src-git telephony https://git.openwrt.org/feed/telephony.git^5d68d53c160a325ea9d03fce393e051573bcc736",
+    "src-git video https://github.com/openwrt/video.git^6917907d4d6c670cf85be525d23216595655061d",
+    "src-git qmodem https://github.com/FUjr/QModem.git^e66cbde83edf9f3b4be500ad243d6c4a232392ab"
+  ],
+  "candidate": {
+    "name": "integrity-v2",
+    "status": "built-offline-verified-not-hardware-qualified",
+    "series": "patches/openwrt/series-v2",
+    "format_marker": "cudy,tr3600-v1-dualslot-v2",
+    "config_policy": "clean-reset-shared-data-capacity-preserved",
+    "historical_series": "patches/openwrt/series"
+  },
+  "native_test_tools": {
+    "fwtool": {
+      "url": "https://git.openwrt.org/project/fwtool.git",
+      "commit": "04cd252e4e9394ffacd51f56f1f124abc534f715",
+      "archive": "fwtool-2025.10.03~04cd252e.tar.zst",
+      "archive_sha256": "d0c72a6326aa5a5ee8360b0727075643aec63febc4849ab8f13aed315115d7ab"
+    },
+    "libubox": {
+      "url": "https://git.openwrt.org/project/libubox.git",
+      "commit": "e7608b69283d919d031d13cc8e21692503f5dbea",
+      "archive": "libubox-2026.07.21~e7608b69.tar.zst",
+      "archive_sha256": "8f3257ae536c827805cf5ffa25f60d6089feb1387ac93c0cd302389ecd47de6e"
+    },
+    "jsonfilter": {
+      "url": "https://git.openwrt.org/project/jsonpath.git",
+      "commit": "b9034210bd331749673416c6bf389cccd4e23610",
+      "archive": "jsonfilter-2026.03.16~b9034210.tar.zst",
+      "archive_sha256": "e8616b3eee53c6dd3420a7d800337e13a61e1333dfbd8551b50ab15bafd94a0e"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+diff --git a/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch b/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch
+index 77e65e7689..43ef1c77e5 100644
+--- a/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch
++++ b/target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch
+@@ -35,15 +35,15 @@
+  
+ --- a/kernel/Makefile
+ +++ b/kernel/Makefile
+-@@ -11,6 +11,8 @@ obj-y     = fork.o exec_domain.o panic.o
+- 	    kthread.o sys_ni.o nsproxy.o \
+- 	    notifier.o ksysfs.o cred.o reboot.o \
+- 	    async.o range.o smpboot.o ucount.o regset.o ksyms_common.o
+-+		
++@@ -10,6 +10,8 @@ obj-y     = fork.o exec_domain.o panic.o
++	    kthread.o sys_ni.o nsproxy.o nstree.o nscommon.o \
++	    notifier.o ksysfs.o cred.o reboot.o \
++	    async.o range.o smpboot.o ucount.o regset.o ksyms_common.o
+++
+ +obj-y += boot_param.o
+  
+- obj-$(CONFIG_USERMODE_DRIVER) += usermode_driver.o
+  obj-$(CONFIG_MULTIUSER) += groups.o
++ obj-$(CONFIG_VHOST_TASK) += vhost_task.o
+  
+ --- /dev/null
+ +++ b/kernel/boot_param.c

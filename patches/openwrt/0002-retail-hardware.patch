@@ -1,0 +1,102 @@
+diff --git a/target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts b/target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts
+index 559831bde2..999d9f975b 100644
+--- a/target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts
++++ b/target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts
+@@ -14,9 +14,9 @@
+ 	aliases {
+ 		label-mac-device = &gmac1;
+ 		led-boot = &led_status_red;
+-		led-failsafe = &led_status_blue;
+-		led-running = &led_status_blue;
+-		led-upgrade = &led_status_blue;
++		led-failsafe = &led_status_red;
++		led-running = &led_status_white;
++		led-upgrade = &led_status_red;
+ 		serial0 = &uart0;
+ 	};
+ 
+@@ -33,8 +33,8 @@
+ 	gpio-leds {
+ 		compatible = "gpio-leds";
+ 
+-		led_status_blue: led-0 {
+-			color = <LED_COLOR_ID_BLUE>;
++		led_status_white: led-0 {
++			color = <LED_COLOR_ID_WHITE>;
+ 			function = LED_FUNCTION_STATUS;
+ 			gpios = <&pio 48 GPIO_ACTIVE_LOW>;
+ 		};
+@@ -81,6 +81,7 @@
+ 
+ &fan {
+ 	fan-supply = <&fan_3p3v>;
++	cooling-levels = <0 64 128 192 255>;
+ 	pwms = <&pwm 0 50000 0>;
+ 	status = "okay";
+ };
+@@ -140,9 +141,10 @@
+ 			nvmem-cells = <&eeprom_factory_0>;
+ 			nvmem-cell-names = "eeprom";
+ 
++			/* Preserve the retail Cudy address layout for A/B testing. */
+ 			band@0 {
+ 				reg = <0>;
+-				nvmem-cells = <&macaddr_bdinfo_de00 3>;
++				nvmem-cells = <&macaddr_bdinfo_de00 0>;
+ 				nvmem-cell-names = "mac-address";
+ 			};
+ 
+@@ -263,3 +265,53 @@
+ 	pinctrl-0 = <&uart0_pins>;
+ 	status = "okay";
+ };
++
++&cpu_thermal {
++	trips {
++		cpu_trip_fan_low: fan-low {
++			temperature = <65000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++
++		cpu_trip_fan_med: fan-med {
++			temperature = <72000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++
++		cpu_trip_fan_high: fan-high {
++			temperature = <80000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++
++		cpu_trip_fan_max: fan-max {
++			temperature = <88000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++	};
++
++	cooling-maps {
++		map0 {
++			trip = <&cpu_trip_fan_low>;
++			cooling-device = <&fan 1 1>;
++		};
++
++		map1 {
++			trip = <&cpu_trip_fan_med>;
++			cooling-device = <&fan 2 2>;
++		};
++
++		map2 {
++			trip = <&cpu_trip_fan_high>;
++			cooling-device = <&fan 3 3>;
++		};
++
++		map3 {
++			trip = <&cpu_trip_fan_max>;
++			cooling-device = <&fan 4 4>;
++		};
++	};
++};

@@ -1,0 +1,11 @@
+{
+  "package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic": "19af04f7fe8d3ee71d27412a592e8e057f36f1686323d55f441784f403aed15d",
+  "package/kernel/mt76/Makefile": "2e51c1f7b622abfa14802fb5d7f2bf5792b8c6eebf889a7e8ae1c3781e82697d",
+  "package/kernel/mt76/patches/999-mt7996-always-fill-txwi.patch": "0ee35f1014f0b6a1e0f9ca42c0b82026ba3e596e6ffe90596df38c728d29f7bc",
+  "target/linux/mediatek/base-files/lib/preinit/05_set_preinit_iface": "422186dfc7332a542f136870ee693f45680fcfe3f26d9a078c75d6160457866c",
+  "target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts": "5388a7d60f5618fabac39bb3c5b7f4a3b312da62c4b55a0c43aaafa6e01eb72d",
+  "target/linux/mediatek/filogic/base-files/etc/board.d/02_network": "4c54aba3157ebe33478a3340577375f60738265e07403b676be6a878e35bbf5b",
+  "target/linux/mediatek/filogic/base-files/lib/upgrade/platform.sh": "96ca396b385a2661a8f0bf9c95450a4b4a611e533fa21abd5abab92e727713dc",
+  "target/linux/mediatek/image/filogic.mk": "dc9f99140bccba2adfe22dbc9fc9da8c4aad678d900b4de3abcb320a045fca63",
+  "target/linux/mediatek/patches-6.18/999-ubi-add-configurable-rootdev.patch": "c938e966077fa9e7692887dec6b83afaad7cd2c7e0748056cdf30f25c155515f"
+}

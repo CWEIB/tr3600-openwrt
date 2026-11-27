@@ -1,0 +1,21 @@
+# Explicit publication allowlist; historical workspace stays local.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/NOTICE.md
+!/docs/
+!/configs/
+!/patches/
+!/scripts/
+!/src/
+!/tests/
+!/.github/
+**/__pycache__/
+**/*.pyc
+**/.env
+**/*private-key*
+**/*.pem
+**/*.bin
+**/*.apk
+**/*.tar.gz
