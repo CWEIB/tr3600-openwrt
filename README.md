@@ -1,10 +1,12 @@
 # Cudy TR3600 V1 开发记录与固件补丁
 
-这是 TR3600 V1 的本地源码补丁、构建配置与验证记录工程，准备后续在 GitHub 托管。
+本仓库提供 Cudy TR3600 V1 的 OpenWrt 补丁、固定构建配置和验证记录。
 整理日期：2026-11-27。硬件实测记录截至 2026-10-21；本次没有连接路由器，不能把历史状态当作设备当前状态。
 
 目标平台：MediaTek MT7987B / MT7990，OpenWrt mediatek/filogic，历史内核 6.18.54。
 不适用于 TR3000 或名称相近的其他型号。
+
+**RC1 测试预发布**　[下载固件和校验值](https://github.com/CWEIB/tr3600-openwrt/releases/tag/integrity-v2-20261127-rc1) · [中文刷机、迁移与回退教程](docs/FLASHING.md)。镜像已完成构建和离线验证，真实 NAND 双向升级和断电恢复尚待验收。升级会清空共享配置区，切回旧槽也无法恢复这些配置。
 
 ## 入口
 
@@ -18,7 +20,7 @@
 
 - [社区仓库与修改路线对照（2026-11-27）](docs/UPSTREAM-COMPARISON.md)。
 
-- [双槽完整性 v2 候选与验证](docs/INTEGRITY-V2.md)：独立序列，已过隔离测试，尚未生成/刷写固件。
+- [双槽完整性 v2 的实现与验证](docs/INTEGRITY-V2.md)。
 
 - [中文刷机、迁移与回退教程](docs/FLASHING.md)：对应 v2 候选；先核对适用范围再操作。
 

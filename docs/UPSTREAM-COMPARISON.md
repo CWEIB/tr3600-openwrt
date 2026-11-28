@@ -1,5 +1,13 @@
 # TR3600 社区仓库对照（2026-11-27）
 
+## 2026-11-28 更新
+
+设备支持另有面向 main 的 [PR #25860](https://github.com/openwrt/openwrt/pull/25860/files)。核对时 #24581、#24596、#25860 均未合并。#25860 配方接受 R126；本项目 v2 仍要求专用镜像标记及对应迁移检查。
+
+[GPL 镜像构建说明](https://github.com/cudy-gpl-mirror/cudy-gpl-mt7987-tr3600-wr5000/blob/a12dfa666471fdb1b942aaac93c37105cbf76d8f/Readme.txt) 将 TR3600 对应到 R126、WR5000 对应到 R124。[R126 配置目录](https://github.com/cudy-gpl-mirror/cudy-gpl-mt7987-tr3600-wr5000/tree/a12dfa666471fdb1b942aaac93c37105cbf76d8f/21.02/package/extra/mtk_mt7993/uboot-atf-mtk/configs/R126) 可用于核对启动配置及板级定义。
+
+[RC1](releases/2026-11-27-rc1.md) 已实现下文列出的写前标无效及写后回读检查，已完成离线验收。下一候选基线选用 OpenWrt 5fb8f35f、Linux 6.18.64、mt76 0936617d，优先检查原 TXWI 场景、无线重启重连及 1G WAN 的 EEE。RC1 的真实 NAND 双向升级与断电恢复仍待验证。
+
 范围：公开 GitHub 页面、API 与原始源码只读检查；与本地 main 的补丁/配置比较。未刷机、未访问路由器、未更改构建基线，也没有进行社区固件实机验收。
 仓库 README 和 Release 声明均属于发布者陈述，不等于本工程验证。
 
