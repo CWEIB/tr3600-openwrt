@@ -5,6 +5,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',type=Path);p.add_argument('output',type=Path);a=p.parse_args()
 src=a.source.resolve();out=a.output.resolve()
+lock=json.loads((r/'configs/sources.lock.json').read_text())
 if out.exists():raise SystemExit('Output exists; stop rather than overwrite a release')
 out.mkdir(parents=True)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -14,6 +15,15 @@ def run(*args):
   print(exc.output.decode('utf-8','replace'))
   raise
 images=src/'bin/targets/mediatek/filogic';image=images/'openwrt-mediatek-filogic-cudy_tr3600-v1-squashfs-sysupgrade.bin';initramfs=images/'openwrt-mediatek-filogic-cudy_tr3600-v1-initramfs-kernel.bin'
+profiles=json.loads((images/'profiles.json').read_text())
+candidate=profiles['linux_kernel']['version']==lock['kernel_candidate']['kernel']
+if candidate:
+ source_commit=subprocess.check_output(['git','-C',str(src),'rev-parse','HEAD'],text=True).strip()
+ assert source_commit==lock['kernel_candidate']['base_commit'],'unexpected candidate source commit'
+ for item in profiles['profiles']['cudy_tr3600-v1']['images']:
+  assert Path(item['name']).name==item['name']
+  path=images/item['name']
+  assert path.stat().st_size==item['size'] and sha(path)==item['sha256'],path.name
 meta_path=out/'firmware-metadata.json'
 run(src/'staging_dir/host/bin/fwtool','-q','-i',meta_path,image)
 meta=json.loads(meta_path.read_text());supported=meta.get('supported_devices',[])
@@ -67,7 +77,16 @@ with tempfile.TemporaryDirectory(prefix='tr3600-release-audit-') as temporary:
  feed=src/'feeds/qmodem';assert sha(feed/'application/quectel_CM_5G_M/src/udhcpc.c')=='4cddae598c77cdd948c709c27cbc0691b9483dabff97803d8b2132baf8a4e02f'
  (out/'OPENWRT-RELEASE.txt').write_text((root/'etc/openwrt_release').read_text())
  manifest=(images/'openwrt-mediatek-filogic-cudy_tr3600-v1.manifest').read_text()
- assert any(l.startswith('kmod-mt7996e - ') and l.endswith('-r2') for l in manifest.splitlines()),'TXWI r2 package missing'
+ if candidate:
+  expected=lock['kernel_candidate']
+  versions=dict(line.split(' - ',1) for line in manifest.splitlines())
+  kernel_prefix=expected['kernel']+'.'
+  revision='~'+expected['mt76'][:8]+'-r2'
+  for name in ['kmod-mt7996e','kmod-mt76-core','kmod-mt7990-firmware']:
+   assert versions[name].startswith(kernel_prefix) and versions[name].endswith(revision),name
+  assert not (src/'package/kernel/mt76/patches/999-mt7996-always-fill-txwi.patch').exists()
+ else:
+  assert any(l.startswith('kmod-mt7996e - ') and l.endswith('-r2') for l in manifest.splitlines()),'TXWI r2 package missing'
  for pkg in ['luci-app-openclash','luci-app-qmodem-next','samba4-server','jsonfilter','fwtool']:
   assert any(l.startswith(pkg+' - ') for l in manifest.splitlines()),pkg
  assert 'option enable \'1\'' not in (root/'etc/config/openclash').read_text(),'OpenClash unexpectedly enabled'
@@ -88,20 +107,24 @@ with tempfile.TemporaryDirectory(prefix='tr3600-release-audit-') as temporary:
  (out/'PACKAGE-ARCHIVE.json').write_text(json.dumps({'included':len(selected),'missing':missing},indent=2)+'\n')
  with tarfile.open(out/'same-build-packages.tar.gz','w:gz') as tar:
   for package in sorted(selected):tar.add(package,arcname=package.name)
- migration=out/'migration-v2';migration.mkdir()
- shutil.copy2(platform,migration/'platform-v2.sh');shutil.copy2(helper,migration/'tr3600-integrity.sh');shutil.copy2(r/'scripts/migrate-integrity-v2.sh',migration/'migrate-integrity-v2.sh')
- (migration/'MIGRATION-SHA256SUMS').write_text(''.join(sha(f)+'  '+f.name+'\n' for f in sorted(migration.iterdir())))
- with tarfile.open(out/'migration-v2.tar.gz','w:gz') as tar:
-  for f in sorted(migration.iterdir()):tar.add(f,arcname=f.name)
- shutil.rmtree(migration)
+ if not candidate:
+  migration=out/'migration-v2';migration.mkdir()
+  shutil.copy2(platform,migration/'platform-v2.sh');shutil.copy2(helper,migration/'tr3600-integrity.sh');shutil.copy2(r/'scripts/migrate-integrity-v2.sh',migration/'migrate-integrity-v2.sh')
+  (migration/'MIGRATION-SHA256SUMS').write_text(''.join(sha(f)+'  '+f.name+'\n' for f in sorted(migration.iterdir())))
+  with tarfile.open(out/'migration-v2.tar.gz','w:gz') as tar:
+   for f in sorted(migration.iterdir()):tar.add(f,arcname=f.name)
+  shutil.rmtree(migration)
  report={'status':'built-and-offline-verified-not-hardware-qualified','metadata':meta,'image_sha256':sha(image),'initramfs_sha256':sha(initramfs),'platform_sha256':sha(platform),'helper_sha256':sha(helper),'vendor_cm_sha256':sha(qmi),'kernel_payload_bytes':(tmp/'kernel').stat().st_size,'root_payload_bytes':(tmp/'root').stat().st_size,'module_count':len(modules),'image_bytes':image.stat().st_size,'root_password':'unset-first-login-required','hardware_tested':False,'experimental_rm520n_patch_included':False}
+ if candidate:
+  report.update(openwrt_commit=source_commit,kernel=expected['kernel'],mt76=expected['mt76'])
  (out/'OFFLINE-AUDIT.json').write_text(json.dumps(report,indent=2)+'\n')
 shutil.copy2(image,out/'openwrt-tr3600-v1-integrity-v2-sysupgrade.bin')
 shutil.copy2(initramfs,out/'openwrt-tr3600-v1-integrity-v2-initramfs-kernel.bin')
 for name in ['config.buildinfo','feeds.buildinfo','version.buildinfo','profiles.json','openwrt-mediatek-filogic-cudy_tr3600-v1.manifest']:
  shutil.copy2(images/name,out/name)
 shutil.copy2(src/'.config',out/'full.config')
-shutil.copy2(r/'docs/FLASHING.md',out/'FLASHING.zh-CN.md')
+if not candidate:
+ shutil.copy2(r/'docs/FLASHING.md',out/'FLASHING.zh-CN.md')
 shutil.copy2(r/'docs/THIRD-PARTY.md',out/'THIRD-PARTY.zh-CN.md')
 shutil.copy2(r/'configs/sources.lock.json',out/'sources.lock.json')
 shutil.copy2(r/'patches/openwrt/0006-dualslot-integrity-v2.patch',out/'0006-dualslot-integrity-v2.patch')

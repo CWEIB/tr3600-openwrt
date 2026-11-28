@@ -62,5 +62,11 @@
       "archive": "jsonfilter-2026.03.16~b9034210.tar.zst",
       "archive_sha256": "e8616b3eee53c6dd3420a7d800337e13a61e1333dfbd8551b50ab15bafd94a0e"
     }
+  },
+  "kernel_candidate": {
+    "base_commit": "5fb8f35f600bd62eae98e20783343972ecfd96ed",
+    "kernel": "6.18.64",
+    "mt76": "0936617dc529ff9da0385221d3fa6de732231177",
+    "series": "patches/openwrt/series-kernel-6.18.64"
   }
 }
